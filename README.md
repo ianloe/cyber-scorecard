@@ -1,0 +1,74 @@
+# Cybersecurity Completeness Assessment
+
+A production web application for the **Completeness in Cybersecurity Defence: AI Revision** self-assessment (`framework.json`). Built with TypeScript, React, Vite, `pdfmake`, and **Cloudflare Workers with Static Assets**.
+
+All assessment data, organisation details, notes, and PDF generation stay in the browser unless the user explicitly opts in to sending anonymous scores to the AI insights endpoint (`POST /api/insights`).
+
+## Local development
+
+1. Install dependencies:
+
+```sh
+npm install
+```
+
+2. Create `.dev.vars` from the example file (never commit `.dev.vars`):
+
+```sh
+cp .dev.vars.example .dev.vars
+```
+
+Replace `OPENROUTER_API_KEY` in `.dev.vars` with your OpenRouter key if you want to test live AI insights locally. The default `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` in `.dev.vars.example` and `wrangler.jsonc` are Cloudflare's always-pass local test keys.
+
+3. Start the local dev server (runs both Vite and the Cloudflare Worker):
+
+```sh
+npm run dev
+```
+
+4. Run unit tests and type-checking:
+
+```sh
+npm test
+npm run typecheck
+```
+
+## Creating Cloudflare Turnstile keys
+
+1. In the Cloudflare dashboard, go to **Turnstile** and select **Add widget**.
+2. Enter your production hostname(s) and choose **Managed** (or **Invisible**).
+3. Copy the **Site Key** into `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc`.
+4. Store the **Secret Key** as a Worker secret (never in `wrangler.jsonc` or git):
+
+```sh
+npx wrangler secret put TURNSTILE_SECRET_KEY
+```
+
+## Setting the OpenRouter API key
+
+Store your OpenRouter API key as a Worker secret:
+
+```sh
+npx wrangler secret put OPENROUTER_API_KEY
+```
+
+To change the model without editing code, update `vars.OPENROUTER_MODEL` in `wrangler.jsonc` (default: `nvidia/nemotron-3-ultra-550b-a55b:free`).
+
+## Deployment
+
+Build and deploy the single Worker (serving static assets and `/api/insights`):
+
+```sh
+npm run build
+npx wrangler deploy
+```
+
+## Restricting access with Cloudflare Access (invited users only)
+
+If this scorecard should only be accessible to invited assessors or internal staff:
+
+1. Deploy the Worker to a custom domain or route under your Cloudflare zone (for example `scorecard.example.com`).
+2. In Cloudflare Zero Trust, go to **Access** > **Applications** > **Add an application** > **Self-hosted**.
+3. Set the application domain to `scorecard.example.com`.
+4. Add an **Allow** policy matching your invited users (for example **Emails** list, **Emails ending in** your corporate domain, or your identity provider group).
+5. Ensure the policy covers both `/` and `/api/*` so unauthenticated users cannot reach either the app or `POST /api/insights`.

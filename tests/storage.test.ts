@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { FRAMEWORK } from "../src/lib/framework";
+import {
+  MAX_UPLOAD_BYTES,
+  buildDownloadFilename,
+  buildExportPayload,
+  createEmptyState,
+  parseUntrustedAssessmentJson,
+} from "../src/lib/storage";
+
+describe("file validation and save/load", () => {
+  it("round-trips answers, notes, details, and critical flags", () => {
+    const state = createEmptyState();
+    state.details = {
+      organisation: "Tactics Solutions",
+      assessor: "Jane Doe",
+      assessmentDate: "2026-11-28",
+    };
+    state.critical = ["d01", "d03"];
+    state.answers["d01-core-01"] = { score: 4, notes: "Verified in SIEM" };
+    state.answers["d13-ai-06"] = { score: 2, notes: "Kill switch untested" };
+
+    const exported = buildExportPayload(state);
+    const json = JSON.stringify(exported);
+    const loaded = parseUntrustedAssessmentJson(json);
+
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+
+    expect(loaded.versionMismatch).toBe(false);
+    expect(loaded.state.details).toEqual(state.details);
+    expect(loaded.state.critical).toEqual(["d01", "d03"]);
+    expect(loaded.state.answers["d01-core-01"]).toEqual({
+      score: 4,
+      notes: "Verified in SIEM",
+    });
+    expect(loaded.state.answers["d13-ai-06"]).toEqual({
+      score: 2,
+      notes: "Kill switch untested",
+    });
+  });
+
+  it("rejects files over 1 MB", () => {
+    const res = parseUntrustedAssessmentJson("{}", MAX_UPLOAD_BYTES + 1);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain("1 MB");
+    }
+  });
+
+  it("rejects invalid JSON, unknown schemaVersion, and unknown frameworkId", () => {
+    const badJson = parseUntrustedAssessmentJson("{not json");
+    expect(badJson.ok).toBe(false);
+
+    const badSchema = parseUntrustedAssessmentJson(
+      JSON.stringify({
+        schemaVersion: 99,
+        frameworkId: FRAMEWORK.frameworkId,
+        frameworkVersion: FRAMEWORK.frameworkVersion,
+      })
+    );
+    expect(badSchema.ok).toBe(false);
+    if (!badSchema.ok) expect(badSchema.error).toContain("schemaVersion");
+
+    const badFramework = parseUntrustedAssessmentJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        frameworkId: "other-framework",
+        frameworkVersion: "1.0",
+      })
+    );
+    expect(badFramework.ok).toBe(false);
+    if (!badFramework.ok) expect(badFramework.error).toContain("frameworkId");
+  });
+
+  it("ignores unknown item IDs and reports version mismatch and unanswered items", () => {
+    const payload = {
+      schemaVersion: 1,
+      frameworkId: FRAMEWORK.frameworkId,
+      frameworkVersion: "2025.01",
+      savedAt: "2025-01-01T00:00:00Z",
+      details: { organisation: "Acme", assessor: "", assessmentDate: "" },
+      critical: ["d01", "d99-unknown"],
+      answers: {
+        "d01-core-01": { score: 5, notes: "OK" },
+        "legacy-item-99": { score: 3, notes: "Old item" },
+      },
+      insights: null,
+    };
+
+    const res = parseUntrustedAssessmentJson(JSON.stringify(payload));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.versionMismatch).toBe(true);
+    expect(res.fileVersion).toBe("2025.01");
+    expect(res.skippedItemIds).toEqual(["legacy-item-99"]);
+    expect(res.state.critical).toEqual(["d01"]);
+    expect(res.state.answers["d01-core-01"].score).toBe(5);
+    expect(res.unansweredItemIds.length).toBeGreaterThan(0);
+    expect(res.unansweredItemIds).not.toContain("d01-core-01");
+  });
+
+  it("rejects notes exceeding max length", () => {
+    const payload = {
+      schemaVersion: 1,
+      frameworkId: FRAMEWORK.frameworkId,
+      frameworkVersion: FRAMEWORK.frameworkVersion,
+      answers: {
+        "d01-core-01": { score: 3, notes: "x".repeat(5000) },
+      },
+    };
+    const res = parseUntrustedAssessmentJson(JSON.stringify(payload));
+    expect(res.ok).toBe(false);
+  });
+
+  it("builds safe export filenames", () => {
+    const name1 = buildDownloadFilename("Tactics Solutions Pte Ltd");
+    expect(name1).toMatch(/^completeness-tactics-solutions-pte-ltd-\d{4}-\d{2}-\d{2}\.json$/);
+    const name2 = buildDownloadFilename("   ");
+    expect(name2).toMatch(/^completeness-assessment-\d{4}-\d{2}-\d{2}\.json$/);
+  });
+});

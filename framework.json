@@ -1,0 +1,675 @@
+{
+  "frameworkId": "cyber-completeness-ai",
+  "frameworkVersion": "2026.11",
+  "title": "Completeness in Cybersecurity Defence: AI Revision",
+  "scale": {
+    "1": "Minimal: insufficient coverage or maturity",
+    "2": "Basic: some coverage, lacking depth or integration",
+    "3": "Moderate: adequate coverage, with some gaps",
+    "4": "Good: strong coverage, evidenced by testing, with minor gaps",
+    "5": "Comprehensive: fully mature, integrated, monitored and regularly tested"
+  },
+  "dimensions": [
+    {
+      "id": "d01",
+      "number": 1,
+      "name": "Threat Coverage",
+      "items": [
+        {
+          "id": "d01-core-01",
+          "set": "core",
+          "component": "Threat Intelligence",
+          "question": "Are real-time threat intelligence feeds integrated?"
+        },
+        {
+          "id": "d01-core-02",
+          "set": "core",
+          "component": "Vulnerability Management",
+          "question": "Are systems regularly scanned, and are exposed and critical flaws fixed or mitigated within set times?"
+        },
+        {
+          "id": "d01-core-03",
+          "set": "core",
+          "component": "Zero-Day Threat Monitoring",
+          "question": "Is there a response plan for zero-day vulnerabilities, including action before a patch exists?"
+        },
+        {
+          "id": "d01-core-04",
+          "set": "core",
+          "component": "Emerging Threat Awareness",
+          "question": "Is the team aware of new cybersecurity threats?"
+        },
+        {
+          "id": "d01-core-05",
+          "set": "core",
+          "component": "Patch Speed",
+          "question": "Are actively exploited flaws on internet-facing and critical systems patched or mitigated within 48 hours, and other critical flaws within 7 days?"
+        },
+        {
+          "id": "d01-core-06",
+          "set": "core",
+          "component": "Patch Coverage",
+          "question": "Is patching measured across all assets, including network devices, cloud, applications and AI components, with exceptions owned and time-limited?"
+        },
+        {
+          "id": "d01-core-07",
+          "set": "core",
+          "component": "Upgrades and End of Life",
+          "question": "Are systems kept on supported versions, with a funded plan to upgrade or retire those nearing end of support?"
+        },
+        {
+          "id": "d01-ai-01",
+          "set": "ai",
+          "component": "AI-Enabled Attacks",
+          "question": "Do threat models cover AI-driven reconnaissance, exploitation, phishing and impersonation?"
+        },
+        {
+          "id": "d01-ai-02",
+          "set": "ai",
+          "component": "Threats to AI Systems",
+          "question": "Are prompt injection, data poisoning and agent hijacking threat-modelled?"
+        }
+      ]
+    },
+    {
+      "id": "d02",
+      "number": 2,
+      "name": "Protection Mechanisms",
+      "items": [
+        {
+          "id": "d02-core-01",
+          "set": "core",
+          "component": "Firewalls",
+          "question": "Are firewalls configured to protect the network perimeter and internal boundaries?"
+        },
+        {
+          "id": "d02-core-02",
+          "set": "core",
+          "component": "IDS/IPS",
+          "question": "Are IDS/IPS systems implemented and monitored?"
+        },
+        {
+          "id": "d02-core-03",
+          "set": "core",
+          "component": "Network Segmentation",
+          "question": "Is network segmentation in place to limit access and lateral movement?"
+        },
+        {
+          "id": "d02-core-04",
+          "set": "core",
+          "component": "Secure Remote Access",
+          "question": "Is remote access encrypted and verified for each user and device?"
+        },
+        {
+          "id": "d02-core-05",
+          "set": "core",
+          "component": "Wireless Network Security",
+          "question": "Are wireless networks secured with WPA3 or equivalent?"
+        },
+        {
+          "id": "d02-core-06",
+          "set": "core",
+          "component": "Endpoint Protection",
+          "question": "Is endpoint protection installed and updated?"
+        },
+        {
+          "id": "d02-core-07",
+          "set": "core",
+          "component": "Endpoint Detection and Response (EDR)",
+          "question": "Are EDR solutions implemented?"
+        },
+        {
+          "id": "d02-core-08",
+          "set": "core",
+          "component": "Device Hardening",
+          "question": "Are endpoints hardened to reduce vulnerabilities?"
+        },
+        {
+          "id": "d02-core-09",
+          "set": "core",
+          "component": "Data Encryption",
+          "question": "Is sensitive data encrypted at rest and in transit?"
+        },
+        {
+          "id": "d02-core-10",
+          "set": "core",
+          "component": "Data Loss Prevention (DLP)",
+          "question": "Are DLP tools implemented to prevent data leakage?"
+        },
+        {
+          "id": "d02-core-11",
+          "set": "core",
+          "component": "Data Classification",
+          "question": "Is sensitive data classified and managed appropriately?"
+        },
+        {
+          "id": "d02-core-12",
+          "set": "core",
+          "component": "Authentication Mechanisms",
+          "question": "Is multi-factor authentication enforced, and phishing-resistant for privileged and high-risk users?"
+        },
+        {
+          "id": "d02-core-13",
+          "set": "core",
+          "component": "Privileged Access Management",
+          "question": "Is privileged access monitored and controlled?"
+        },
+        {
+          "id": "d02-core-14",
+          "set": "core",
+          "component": "Role-Based Access Control (RBAC)",
+          "question": "Are RBAC policies enforced for least privilege?"
+        },
+        {
+          "id": "d02-ai-01",
+          "set": "ai",
+          "component": "Agent Identity",
+          "question": "Does every agent have its own identity, least privilege and short-lived credentials?"
+        },
+        {
+          "id": "d02-ai-02",
+          "set": "ai",
+          "component": "Guardrails",
+          "question": "Are model inputs, outputs and tool calls filtered and constrained?"
+        },
+        {
+          "id": "d02-ai-03",
+          "set": "ai",
+          "component": "AI Data Access",
+          "question": "Can AI tools reach only the data the user or task is authorised to see?"
+        }
+      ]
+    },
+    {
+      "id": "d03",
+      "number": 3,
+      "name": "Incident Response and Recovery",
+      "items": [
+        {
+          "id": "d03-core-01",
+          "set": "core",
+          "component": "Incident Response Plan",
+          "question": "Is there a comprehensive incident response plan?"
+        },
+        {
+          "id": "d03-core-02",
+          "set": "core",
+          "component": "Regular Drills",
+          "question": "Are drills conducted to test incident response?"
+        },
+        {
+          "id": "d03-core-03",
+          "set": "core",
+          "component": "Threat Hunting",
+          "question": "Is proactive threat hunting conducted regularly?"
+        },
+        {
+          "id": "d03-core-04",
+          "set": "core",
+          "component": "Forensics Capability",
+          "question": "Are forensic tools available for incident investigations?"
+        },
+        {
+          "id": "d03-core-05",
+          "set": "core",
+          "component": "Backup and Recovery",
+          "question": "Are backups performed regularly, encrypted, isolated and tested by restoration?"
+        },
+        {
+          "id": "d03-core-06",
+          "set": "core",
+          "component": "Communication Protocols",
+          "question": "Are communication protocols established for incident reporting?"
+        },
+        {
+          "id": "d03-ai-01",
+          "set": "ai",
+          "component": "AI Incident Playbooks",
+          "question": "Are there exercised playbooks for prompt injection, poisoning and rogue agents?"
+        },
+        {
+          "id": "d03-ai-02",
+          "set": "ai",
+          "component": "Agent Containment",
+          "question": "Can agents be stopped and their access revoked quickly, and has this been tested?"
+        }
+      ]
+    },
+    {
+      "id": "d04",
+      "number": 4,
+      "name": "User Education and Awareness",
+      "items": [
+        {
+          "id": "d04-core-01",
+          "set": "core",
+          "component": "Security Training",
+          "question": "Are employees trained on cybersecurity awareness?"
+        },
+        {
+          "id": "d04-core-02",
+          "set": "core",
+          "component": "Phishing Simulations",
+          "question": "Are phishing simulations conducted?"
+        },
+        {
+          "id": "d04-core-03",
+          "set": "core",
+          "component": "Reporting Procedures",
+          "question": "Are employees aware of incident reporting protocols?"
+        },
+        {
+          "id": "d04-core-04",
+          "set": "core",
+          "component": "Role-Based Training",
+          "question": "Is training tailored to specific roles?"
+        },
+        {
+          "id": "d04-ai-01",
+          "set": "ai",
+          "component": "Deepfake Readiness",
+          "question": "Do staff practise against voice and video impersonation?"
+        },
+        {
+          "id": "d04-ai-02",
+          "set": "ai",
+          "component": "Out-of-Band Verification",
+          "question": "Are payments and credential resets verified through a separate, trusted channel?"
+        },
+        {
+          "id": "d04-ai-03",
+          "set": "ai",
+          "component": "Safe AI Use",
+          "question": "Are employees trained on what data and actions they may give to AI tools?"
+        }
+      ]
+    },
+    {
+      "id": "d05",
+      "number": 5,
+      "name": "Compliance and Governance",
+      "items": [
+        {
+          "id": "d05-core-01",
+          "set": "core",
+          "component": "Regulatory Compliance",
+          "question": "Are regulatory requirements monitored and enforced?"
+        },
+        {
+          "id": "d05-core-02",
+          "set": "core",
+          "component": "Internal Audits",
+          "question": "Are regular security audits conducted?"
+        },
+        {
+          "id": "d05-core-03",
+          "set": "core",
+          "component": "Policy Enforcement",
+          "question": "Are security policies enforced organisation-wide?"
+        },
+        {
+          "id": "d05-core-04",
+          "set": "core",
+          "component": "Third-Party Risk Management",
+          "question": "Are third-party vendors evaluated for security?"
+        },
+        {
+          "id": "d05-core-05",
+          "set": "core",
+          "component": "Legal and Regulatory Review",
+          "question": "Are updates monitored for compliance implications?"
+        },
+        {
+          "id": "d05-ai-01",
+          "set": "ai",
+          "component": "AI Obligations",
+          "question": "Are AI laws and guidance mapped to owners and controls?"
+        },
+        {
+          "id": "d05-ai-02",
+          "set": "ai",
+          "component": "AI Assurance",
+          "question": "Does internal audit cover AI systems and automated decisions?"
+        }
+      ]
+    },
+    {
+      "id": "d06",
+      "number": 6,
+      "name": "Physical Security",
+      "items": [
+        {
+          "id": "d06-core-01",
+          "set": "core",
+          "component": "Facility Access Control",
+          "question": "Is physical access to facilities restricted and logged?"
+        },
+        {
+          "id": "d06-core-02",
+          "set": "core",
+          "component": "Surveillance Systems",
+          "question": "Are surveillance systems operational and monitored?"
+        },
+        {
+          "id": "d06-core-03",
+          "set": "core",
+          "component": "Environmental Controls",
+          "question": "Are environmental controls in place for physical threats?"
+        },
+        {
+          "id": "d06-ai-01",
+          "set": "ai",
+          "component": "AI Infrastructure",
+          "question": "Are AI compute and edge devices physically protected?"
+        },
+        {
+          "id": "d06-ai-02",
+          "set": "ai",
+          "component": "Biometric Spoofing",
+          "question": "Is voice or face recognition never the sole check for sensitive access?"
+        }
+      ]
+    },
+    {
+      "id": "d07",
+      "number": 7,
+      "name": "Monitoring and Logging",
+      "items": [
+        {
+          "id": "d07-core-01",
+          "set": "core",
+          "component": "SIEM",
+          "question": "Is SIEM implemented for real-time monitoring?"
+        },
+        {
+          "id": "d07-core-02",
+          "set": "core",
+          "component": "Log Management",
+          "question": "Are logs collected, stored and reviewed systematically?"
+        },
+        {
+          "id": "d07-core-03",
+          "set": "core",
+          "component": "Anomaly Detection",
+          "question": "Are tools in place to detect anomalies?"
+        },
+        {
+          "id": "d07-core-04",
+          "set": "core",
+          "component": "Monitoring Retention",
+          "question": "Is monitoring data retained as per policy?"
+        },
+        {
+          "id": "d07-ai-01",
+          "set": "ai",
+          "component": "Agent Activity Logging",
+          "question": "Are prompts, agent actions and tool calls logged and attributable?"
+        },
+        {
+          "id": "d07-ai-02",
+          "set": "ai",
+          "component": "Agent Behaviour Monitoring",
+          "question": "Are alerts raised when agents act outside their permitted scope?"
+        }
+      ]
+    },
+    {
+      "id": "d08",
+      "number": 8,
+      "name": "Business Continuity",
+      "items": [
+        {
+          "id": "d08-core-01",
+          "set": "core",
+          "component": "Business Continuity Plan",
+          "question": "Is there a documented and tested continuity plan?"
+        },
+        {
+          "id": "d08-core-02",
+          "set": "core",
+          "component": "Disaster Recovery Plan",
+          "question": "Is there a disaster recovery plan that is tested regularly?"
+        },
+        {
+          "id": "d08-core-03",
+          "set": "core",
+          "component": "Redundancy and Resiliency",
+          "question": "Are redundancy measures in place for critical systems?"
+        },
+        {
+          "id": "d08-core-04",
+          "set": "core",
+          "component": "Crisis Management",
+          "question": "Are crisis management processes clearly defined?"
+        },
+        {
+          "id": "d08-ai-01",
+          "set": "ai",
+          "component": "AI Fallback",
+          "question": "Can critical processes run if an AI service fails or is switched off?"
+        },
+        {
+          "id": "d08-ai-02",
+          "set": "ai",
+          "component": "AI Provider Dependency",
+          "question": "Is there a plan for model withdrawal, change or provider outage?"
+        }
+      ]
+    },
+    {
+      "id": "d09",
+      "number": 9,
+      "name": "Asset Management",
+      "items": [
+        {
+          "id": "d09-core-01",
+          "set": "core",
+          "component": "Asset Inventory",
+          "question": "Is there an up-to-date inventory of all assets?"
+        },
+        {
+          "id": "d09-core-02",
+          "set": "core",
+          "component": "Asset Classification",
+          "question": "Are assets classified based on sensitivity and risk?"
+        },
+        {
+          "id": "d09-core-03",
+          "set": "core",
+          "component": "Lifecycle Management",
+          "question": "Is lifecycle management in place for assets?"
+        },
+        {
+          "id": "d09-core-04",
+          "set": "core",
+          "component": "Shadow IT Detection",
+          "question": "Are unauthorised IT assets detected and managed?"
+        },
+        {
+          "id": "d09-ai-01",
+          "set": "ai",
+          "component": "AI Inventory",
+          "question": "Are models, agents, datasets and connectors inventoried with owners?"
+        },
+        {
+          "id": "d09-ai-02",
+          "set": "ai",
+          "component": "Shadow AI Detection",
+          "question": "Are unapproved AI tools and agents detected and managed?"
+        }
+      ]
+    },
+    {
+      "id": "d10",
+      "number": 10,
+      "name": "Policy and Documentation",
+      "items": [
+        {
+          "id": "d10-core-01",
+          "set": "core",
+          "component": "Security Policies",
+          "question": "Are security policies comprehensive and accessible?"
+        },
+        {
+          "id": "d10-core-02",
+          "set": "core",
+          "component": "Procedure Documentation",
+          "question": "Are security operations documented and standardised?"
+        },
+        {
+          "id": "d10-core-03",
+          "set": "core",
+          "component": "Change Management",
+          "question": "Is a change management process in place?"
+        },
+        {
+          "id": "d10-core-04",
+          "set": "core",
+          "component": "Documentation Control",
+          "question": "Are sensitive documents securely controlled?"
+        },
+        {
+          "id": "d10-ai-01",
+          "set": "ai",
+          "component": "AI Use Policy",
+          "question": "Are acceptable use, data handling and autonomy limits documented?"
+        },
+        {
+          "id": "d10-ai-02",
+          "set": "ai",
+          "component": "AI Change Control",
+          "question": "Do changes to models, prompts and agent permissions go through change control?"
+        }
+      ]
+    },
+    {
+      "id": "d11",
+      "number": 11,
+      "name": "Cloud Security",
+      "items": [
+        {
+          "id": "d11-core-01",
+          "set": "core",
+          "component": "Cloud Configuration Management",
+          "question": "Are cloud resources configured securely and continuously assessed?"
+        },
+        {
+          "id": "d11-core-02",
+          "set": "core",
+          "component": "Access Controls",
+          "question": "Are access controls managed for cloud environments?"
+        },
+        {
+          "id": "d11-core-03",
+          "set": "core",
+          "component": "Data Protection",
+          "question": "Is cloud-stored data encrypted and access-controlled?"
+        },
+        {
+          "id": "d11-core-04",
+          "set": "core",
+          "component": "Cloud Provider Assessment",
+          "question": "Are cloud providers assessed for compliance and risk?"
+        },
+        {
+          "id": "d11-ai-01",
+          "set": "ai",
+          "component": "AI Keys and Endpoints",
+          "question": "Are AI service keys vaulted and rotated, and model endpoints protected?"
+        },
+        {
+          "id": "d11-ai-02",
+          "set": "ai",
+          "component": "AI Data Residency",
+          "question": "Is it known and controlled where AI data is processed and retained?"
+        }
+      ]
+    },
+    {
+      "id": "d12",
+      "number": 12,
+      "name": "Supply Chain Security",
+      "items": [
+        {
+          "id": "d12-core-01",
+          "set": "core",
+          "component": "Vendor Risk Assessment",
+          "question": "Are vendors evaluated for security risks?"
+        },
+        {
+          "id": "d12-core-02",
+          "set": "core",
+          "component": "Contractual Security Clauses",
+          "question": "Are security clauses included in vendor contracts?"
+        },
+        {
+          "id": "d12-core-03",
+          "set": "core",
+          "component": "Continuous Monitoring",
+          "question": "Are vendor products monitored for vulnerabilities?"
+        },
+        {
+          "id": "d12-core-04",
+          "set": "core",
+          "component": "Dependency Management",
+          "question": "Is there a process to manage third-party dependencies?"
+        },
+        {
+          "id": "d12-ai-01",
+          "set": "ai",
+          "component": "AI Provenance",
+          "question": "Are models, datasets, plug-ins and MCP servers vetted before use?"
+        },
+        {
+          "id": "d12-ai-02",
+          "set": "ai",
+          "component": "AI Contract Terms",
+          "question": "Do contracts cover use of your data, incident notification and model changes?"
+        }
+      ]
+    },
+    {
+      "id": "d13",
+      "number": 13,
+      "name": "AI Governance and Agent Security",
+      "items": [
+        {
+          "id": "d13-ai-01",
+          "set": "ai",
+          "component": "Ownership",
+          "question": "Does every AI use case have a named, accountable owner?"
+        },
+        {
+          "id": "d13-ai-02",
+          "set": "ai",
+          "component": "Risk Tiering",
+          "question": "Is every use case assigned a risk tier with matching controls?"
+        },
+        {
+          "id": "d13-ai-03",
+          "set": "ai",
+          "component": "Red Teaming",
+          "question": "Are higher-risk systems tested before release and after material changes?"
+        },
+        {
+          "id": "d13-ai-04",
+          "set": "ai",
+          "component": "Bounded Autonomy",
+          "question": "Are each agent's permitted actions, data and spending limits defined and enforced?"
+        },
+        {
+          "id": "d13-ai-05",
+          "set": "ai",
+          "component": "Human Oversight",
+          "question": "Do consequential or irreversible actions need human approval?"
+        },
+        {
+          "id": "d13-ai-06",
+          "set": "ai",
+          "component": "Kill Switch",
+          "question": "Is there a tested way to halt an agent or AI system?"
+        }
+      ]
+    }
+  ]
+}

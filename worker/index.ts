@@ -1,0 +1,400 @@
+import { DIMENSION_BY_ID, ITEM_BY_ID } from "../src/lib/framework";
+import {
+  InsightsRequestSchema,
+  type InsightsPrivacyPayload,
+} from "../src/lib/insightsPayload";
+import {
+  InsightsContentSchema,
+  type InsightsContent,
+} from "../src/lib/insightsSchema";
+
+export interface RateLimiterBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+export interface Env {
+  ASSETS: { fetch(request: Request): Promise<Response> };
+  RATE_LIMITER?: RateLimiterBinding;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_SITE_KEY?: string;
+}
+
+const MAX_BODY_BYTES = 32 * 1024;
+const OPENROUTER_TIMEOUT_MS = 125_000;
+
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' https://challenges.cloudflare.com",
+  "frame-src https://challenges.cloudflare.com",
+  "connect-src 'self' https://challenges.cloudflare.com",
+  "img-src 'self' data: blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+export function applySecurityHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Content-Security-Policy", CSP_POLICY);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("X-Frame-Options", "DENY");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return applySecurityHeaders(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    })
+  );
+}
+
+export function stripReasoningAndCodeFences(raw: string): string {
+  let text = raw.trim();
+  text = text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch && fenceMatch[1]) {
+    text = fenceMatch[1].trim();
+  }
+  const firstBrace = text.indexOf("{");
+  const lastBrace = text.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    text = text.slice(firstBrace, lastBrace + 1);
+  }
+  return text;
+}
+
+export function parseInsightsModelOutput(raw: string): InsightsContent | null {
+  const cleaned = stripReasoningAndCodeFences(raw);
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(cleaned);
+  } catch {
+    return null;
+  }
+  const validated = InsightsContentSchema.safeParse(parsedJson);
+  if (!validated.success) {
+    return null;
+  }
+  return validated.data;
+}
+
+function buildSystemPrompt(): string {
+  return [
+    "You are a cybersecurity governance advisor writing a concise, board-ready summary.",
+    "Return valid JSON only, with no markdown fences, no commentary and no extra keys.",
+    "Required JSON shape:",
+    '{"executiveSummary": string, "topRisks": [{"dimensionId": string, "title": string, "whyItMatters": string}], "priorityActions": [{"dimensionId": string, "action": string, "horizon": "0-30 days" | "30-90 days" | "90+ days", "evidenceOfCompletion": string}], "strengths": string[], "boardQuestions": string[]}',
+    "Strict rules:",
+    "- Use British English throughout.",
+    "- Never use em dashes anywhere.",
+    "- Do not invent or mention any scores, percentages or statistics other than those supplied.",
+    "- Do not make claims about the organisation, its sector, size or past incidents.",
+    "- Do not claim compliance or non-compliance with any law, regulation or standard.",
+    "- Do not mention any product, tool or vendor names.",
+    "- Include at most 5 items in topRisks, at most 8 items in priorityActions, and at most 5 items in boardQuestions.",
+    "- Every dimensionId must be one of the supplied dimensionIds (d01 to d13).",
+  ].join("\n");
+}
+
+function buildUserPrompt(payload: InsightsPrivacyPayload): string {
+  const dimLines = payload.dimensions.map((d) => {
+    const meta = DIMENSION_BY_ID.get(d.dimensionId);
+    const baselineStr =
+      d.baseline === null ? "n/a" : d.baseline.toFixed(2);
+    return `- ${d.dimensionId} (${meta?.number ?? ""}. ${meta?.name ?? d.dimensionId}): score=${d.dimensionScore.toFixed(2)}, baseline=${baselineStr}, aiReadiness=${d.aiReadiness.toFixed(2)}, critical=${d.isCritical}`;
+  });
+
+  const weakLines = payload.weakItems.map((w) => {
+    const entry = ITEM_BY_ID.get(w.itemId);
+    if (!entry) return `- ${w.itemId}: score=${w.score}/5`;
+    return `- ${w.itemId} [${entry.dimension.id}, ${entry.item.set}, score=${w.score}/5] ${entry.item.component}: ${entry.item.question}`;
+  });
+
+  return [
+    `Overall profile: ${payload.profile}`,
+    `Average score: ${payload.average.toFixed(2)}`,
+    `Lowest dimension score: ${payload.lowest.toFixed(2)}`,
+    `Dimensions below 3.00: ${payload.belowThreeCount}`,
+    `Criticality gate applied: ${payload.gateTriggered}`,
+    "",
+    "Dimension scores:",
+    ...dimLines,
+    "",
+    weakLines.length > 0
+      ? "Items scored 1 or 2:\n" + weakLines.join("\n")
+      : "Items scored 1 or 2: none.",
+  ].join("\n");
+}
+
+function isSameOrigin(request: Request): boolean {
+  const reqUrl = new URL(request.url);
+  const origin = request.headers.get("Origin");
+  if (origin) {
+    return origin === reqUrl.origin;
+  }
+  const secFetchSite = request.headers.get("Sec-Fetch-Site");
+  if (secFetchSite) {
+    return secFetchSite === "same-origin" || secFetchSite === "none";
+  }
+  return false;
+}
+
+async function verifyTurnstile(
+  token: string,
+  secret: string,
+  remoteIp: string,
+  fetchFn: typeof fetch
+): Promise<boolean> {
+  const form = new URLSearchParams();
+  form.set("secret", secret);
+  form.set("response", token);
+  if (remoteIp && remoteIp !== "unknown") {
+    form.set("remoteip", remoteIp);
+  }
+
+  const res = await fetchFn(
+    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+    {
+      method: "POST",
+      body: form,
+    }
+  );
+  if (!res.ok) return false;
+  const data = (await res.json()) as { success?: boolean };
+  return data.success === true;
+}
+
+async function callOpenRouter(
+  model: string,
+  apiKey: string,
+  payload: InsightsPrivacyPayload,
+  fetchFn: typeof fetch
+): Promise<
+  | { ok: true; content: InsightsContent }
+  | { ok: false; status: number; message: string; retryable: boolean }
+> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), OPENROUTER_TIMEOUT_MS);
+
+  try {
+    const res = await fetchFn("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        messages: [
+          { role: "system", content: buildSystemPrompt() },
+          { role: "user", content: buildUserPrompt(payload) },
+        ],
+      }),
+    });
+
+    if (res.status === 429) {
+      return {
+        ok: false,
+        status: 429,
+        message:
+          "AI insights rate limit reached (OpenRouter free tier limit). Please try again later or use the rule-based summary.",
+        retryable: false,
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: 502,
+        message: `AI provider returned an error (HTTP ${res.status}).`,
+        retryable: false,
+      };
+    }
+
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const rawContent = data?.choices?.[0]?.message?.content;
+    if (typeof rawContent !== "string") {
+      return {
+        ok: false,
+        status: 502,
+        message: "AI provider returned an empty response.",
+        retryable: true,
+      };
+    }
+
+    const parsed = parseInsightsModelOutput(rawContent);
+    if (!parsed) {
+      return {
+        ok: false,
+        status: 502,
+        message: "AI provider returned malformed JSON output.",
+        retryable: true,
+      };
+    }
+
+    return { ok: true, content: parsed };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      return {
+        ok: false,
+        status: 504,
+        message: "AI insights request timed out after 125 seconds.",
+        retryable: false,
+      };
+    }
+    return {
+      ok: false,
+      status: 502,
+      message: "Could not reach the AI provider.",
+      retryable: false,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function handleInsightsRequest(
+  request: Request,
+  env: Env,
+  fetchFn: typeof fetch = fetch
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed." }, 405);
+  }
+
+  if (!isSameOrigin(request)) {
+    return jsonResponse({ error: "Cross-origin requests are not permitted." }, 403);
+  }
+
+  const contentLengthHeader = request.headers.get("Content-Length");
+  if (contentLengthHeader && Number(contentLengthHeader) > MAX_BODY_BYTES) {
+    return jsonResponse({ error: "Request body exceeds 32 KB limit." }, 413);
+  }
+
+  const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+    return jsonResponse({ error: "Request body exceeds 32 KB limit." }, 413);
+  }
+
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(rawBody);
+  } catch {
+    return jsonResponse({ error: "Invalid JSON request body." }, 400);
+  }
+
+  const validated = InsightsRequestSchema.safeParse(parsedBody);
+  if (!validated.success) {
+    return jsonResponse(
+      {
+        error:
+          "Invalid payload. Extra fields, identifying details, or out-of-range values are rejected.",
+      },
+      400
+    );
+  }
+
+  const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  if (env.RATE_LIMITER) {
+    const rl = await env.RATE_LIMITER.limit({ key: clientIp });
+    if (!rl.success) {
+      return jsonResponse(
+        { error: "Too many requests from your IP address. Please wait a minute." },
+        429
+      );
+    }
+  }
+
+  if (!env.TURNSTILE_SECRET_KEY) {
+    return jsonResponse(
+      { error: "Server Turnstile verification is not configured." },
+      500
+    );
+  }
+
+  const turnstileOk = await verifyTurnstile(
+    validated.data.turnstileToken,
+    env.TURNSTILE_SECRET_KEY,
+    clientIp,
+    fetchFn
+  );
+  if (!turnstileOk) {
+    return jsonResponse(
+      { error: "Turnstile verification failed. Please retry the check." },
+      403
+    );
+  }
+
+  if (!env.OPENROUTER_API_KEY) {
+    return jsonResponse(
+      { error: "Server AI key is not configured." },
+      500
+    );
+  }
+
+  const model =
+    env.OPENROUTER_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free";
+
+  let attempt = await callOpenRouter(
+    model,
+    env.OPENROUTER_API_KEY,
+    validated.data.payload,
+    fetchFn
+  );
+
+  if (!attempt.ok && attempt.retryable) {
+    attempt = await callOpenRouter(
+      model,
+      env.OPENROUTER_API_KEY,
+      validated.data.payload,
+      fetchFn
+    );
+  }
+
+  if (!attempt.ok) {
+    return jsonResponse({ error: attempt.message }, attempt.status);
+  }
+
+  return jsonResponse({
+    generatedAt: new Date().toISOString(),
+    model,
+    content: attempt.content,
+  });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/api/config" && request.method === "GET") {
+      return jsonResponse({
+        turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? "",
+      });
+    }
+
+    if (url.pathname === "/api/insights") {
+      return handleInsightsRequest(request, env);
+    }
+
+    const assetResponse = await env.ASSETS.fetch(request);
+    return applySecurityHeaders(assetResponse);
+  },
+};

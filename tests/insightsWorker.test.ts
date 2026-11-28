@@ -1,0 +1,179 @@
+import { describe, expect, it, vi } from "vitest";
+import { FRAMEWORK } from "../src/lib/framework";
+import {
+  handleInsightsRequest,
+  parseInsightsModelOutput,
+  type Env,
+} from "../worker/index";
+
+function makeValidPayload() {
+  return {
+    profile: "Basic" as const,
+    average: 2.77,
+    lowest: 2.0,
+    belowThreeCount: 5,
+    gateTriggered: true,
+    dimensions: FRAMEWORK.dimensions.map((d) => ({
+      dimensionId: d.id,
+      baseline: d.id === "d13" ? null : 3,
+      aiReadiness: 2.5,
+      dimensionScore: 2.5,
+      isCritical: d.id === "d01",
+    })),
+    weakItems: [{ itemId: "d01-core-01", score: 2 as const }],
+  };
+}
+
+function makeValidModelJson() {
+  return JSON.stringify({
+    executiveSummary: "Overall maturity is Basic due to gaps in core controls.",
+    topRisks: [
+      {
+        dimensionId: "d01",
+        title: "Threat intelligence gaps",
+        whyItMatters: "Delays detection of active threats.",
+      },
+    ],
+    priorityActions: [
+      {
+        dimensionId: "d01",
+        action: "Integrate threat intelligence feeds into alerting.",
+        horizon: "0-30 days",
+        evidenceOfCompletion: "Feed ingestion active and reviewed weekly.",
+      },
+    ],
+    strengths: ["Consistent baseline across several domains."],
+    boardQuestions: ["Which critical dimensions are currently below 3.00?"],
+  });
+}
+
+function makeEnv(overrides?: Partial<Env>): Env {
+  return {
+    ASSETS: { fetch: async () => new Response("ok") },
+    OPENROUTER_API_KEY: "test-secret-key",
+    OPENROUTER_MODEL: "nvidia/nemotron-3-ultra-550b-a55b:free",
+    TURNSTILE_SECRET_KEY: "test-turnstile-secret",
+    ...overrides,
+  };
+}
+
+function makeRequest(body: unknown, origin = "https://app.example.com") {
+  return new Request("https://app.example.com/api/insights", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: origin,
+      "CF-Connecting-IP": "203.0.113.10",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("insights worker", () => {
+  it("strips reasoning tags and markdown code fences when parsing model output", () => {
+    const wrapped = `<think>internal reasoning</think>\n\`\`\`json\n${makeValidModelJson()}\n\`\`\``;
+    const parsed = parseInsightsModelOutput(wrapped);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.topRisks[0].dimensionId).toBe("d01");
+  });
+
+  it("rejects cross-origin requests", async () => {
+    const req = makeRequest(
+      { turnstileToken: "tok", payload: makeValidPayload() },
+      "https://evil.example.com"
+    );
+    const res = await handleInsightsRequest(req, makeEnv());
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects payloads with extra identifying fields", async () => {
+    const req = makeRequest({
+      turnstileToken: "tok",
+      payload: {
+        ...makeValidPayload(),
+        organisation: "Secret Corp",
+      },
+    });
+    const res = await handleInsightsRequest(req, makeEnv());
+    expect(res.status).toBe(400);
+  });
+
+  it("enforces per-IP rate limiting", async () => {
+    const env = makeEnv({
+      RATE_LIMITER: {
+        limit: async () => ({ success: false }),
+      },
+    });
+    const req = makeRequest({
+      turnstileToken: "tok",
+      payload: makeValidPayload(),
+    });
+    const res = await handleInsightsRequest(req, env);
+    expect(res.status).toBe(429);
+  });
+
+  it("verifies Turnstile and retries once on malformed OpenRouter output", async () => {
+    let openRouterCalls = 0;
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("turnstile")) {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      openRouterCalls += 1;
+      if (openRouterCalls === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "not valid json" } }],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: makeValidModelJson() } }],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const req = makeRequest({
+      turnstileToken: "valid-token",
+      payload: makeValidPayload(),
+    });
+    const res = await handleInsightsRequest(
+      req,
+      makeEnv(),
+      mockFetch as unknown as typeof fetch
+    );
+
+    expect(res.status).toBe(200);
+    expect(openRouterCalls).toBe(2);
+    const body = (await res.json()) as {
+      model: string;
+      content: { executiveSummary: string };
+    };
+    expect(body.model).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
+    expect(body.content.executiveSummary).toContain("Basic");
+  });
+
+  it("handles OpenRouter 429 cleanly", async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("turnstile")) {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      return new Response("rate limited", { status: 429 });
+    });
+
+    const req = makeRequest({
+      turnstileToken: "valid-token",
+      payload: makeValidPayload(),
+    });
+    const res = await handleInsightsRequest(
+      req,
+      makeEnv(),
+      mockFetch as unknown as typeof fetch
+    );
+    expect(res.status).toBe(429);
+  });
+});
