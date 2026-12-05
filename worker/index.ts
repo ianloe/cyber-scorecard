@@ -13,9 +13,33 @@ export interface RateLimiterBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
+export interface SqlStorageLike {
+  exec<T = Record<string, unknown>>(
+    query: string,
+    ...bindings: unknown[]
+  ): { toArray(): T[] };
+}
+
+export interface DurableObjectStateLike {
+  storage: {
+    sql: SqlStorageLike;
+  };
+}
+
+export interface DurableObjectStubLike {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+export interface DurableObjectNamespaceLike {
+  idFromName(name: string): unknown;
+  get(id: unknown): DurableObjectStubLike;
+}
+
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   RATE_LIMITER?: RateLimiterBinding;
+  DAILY_QUOTA?: DurableObjectNamespaceLike;
+  DAILY_AI_CAP?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
   TURNSTILE_SECRET_KEY?: string;
@@ -23,7 +47,86 @@ export interface Env {
 }
 
 const MAX_BODY_BYTES = 32 * 1024;
-const OPENROUTER_TIMEOUT_MS = 125_000;
+const OPENROUTER_SHARED_BUDGET_MS = 120_000;
+const OPENROUTER_MAX_TOKENS = 2200;
+
+export class DailyQuotaDO {
+  private readonly sql: SqlStorageLike;
+
+  constructor(ctx: DurableObjectStateLike) {
+    this.sql = ctx.storage.sql;
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS daily_quota (id INTEGER PRIMARY KEY CHECK (id = 1), day TEXT NOT NULL, count INTEGER NOT NULL)"
+    );
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const capParam = Number(url.searchParams.get("cap") ?? "40");
+    const cap =
+      Number.isFinite(capParam) && capParam >= 0 ? Math.floor(capParam) : 40;
+    const today = new Date().toISOString().slice(0, 10);
+
+    const rows = this.sql
+      .exec<{ day: string; count: number }>(
+        "SELECT day, count FROM daily_quota WHERE id = 1"
+      )
+      .toArray();
+
+    let count = 0;
+    if (rows.length === 0) {
+      this.sql.exec(
+        "INSERT INTO daily_quota (id, day, count) VALUES (1, ?, 0)",
+        today
+      );
+    } else if (rows[0].day !== today) {
+      this.sql.exec(
+        "UPDATE daily_quota SET day = ?, count = 0 WHERE id = 1",
+        today
+      );
+    } else {
+      count = rows[0].count;
+    }
+
+    if (count >= cap) {
+      return new Response(JSON.stringify({ allowed: false, count, cap }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    const nextCount = count + 1;
+    this.sql.exec("UPDATE daily_quota SET count = ? WHERE id = 1", nextCount);
+    return new Response(
+      JSON.stringify({ allowed: true, count: nextCount, cap }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }
+}
+
+export function normalizeClientIp(rawIp: string): string {
+  const ip = rawIp.trim();
+  if (!ip || ip === "unknown") return "unknown";
+  if (!ip.includes(":")) return ip;
+
+  // Expand IPv6 (including ::) to 8 hextets and mask to /64
+  const parts = ip.split("::");
+  if (parts.length > 2) return ip;
+
+  const left = parts[0] ? parts[0].split(":").filter(Boolean) : [];
+  const right = parts[1] ? parts[1].split(":").filter(Boolean) : [];
+  const missing = 8 - (left.length + right.length);
+  if (missing < 0) return ip;
+
+  const full = [
+    ...left,
+    ...Array<string>(missing).fill("0"),
+    ...right,
+  ].map((h) => h.padStart(4, "0").toLowerCase());
+
+  if (full.length !== 8) return ip;
+  return `${full[0]}:${full[1]}:${full[2]}:${full[3]}::/64`;
+}
 
 const CSP_POLICY = [
   "default-src 'self'",
@@ -186,22 +289,71 @@ async function verifyTurnstile(
   return data.success === true;
 }
 
+function combineAbortSignals(
+  timeoutMs: number,
+  clientSignal?: AbortSignal
+): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error("timeout")), timeoutMs);
+
+  const onClientAbort = () => controller.abort(clientSignal?.reason);
+  if (clientSignal) {
+    if (clientSignal.aborted) {
+      controller.abort(clientSignal.reason);
+    } else {
+      clientSignal.addEventListener("abort", onClientAbort, { once: true });
+    }
+  }
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      if (clientSignal) {
+        clientSignal.removeEventListener("abort", onClientAbort);
+      }
+    },
+  };
+}
+
+async function consumeDailyQuota(env: Env): Promise<boolean> {
+  if (!env.DAILY_QUOTA) return false;
+  const cap = Number(env.DAILY_AI_CAP ?? "40");
+  const safeCap = Number.isFinite(cap) && cap >= 0 ? Math.floor(cap) : 40;
+  const id = env.DAILY_QUOTA.idFromName("global-daily-quota");
+  const stub = env.DAILY_QUOTA.get(id);
+  const res = await stub.fetch(`https://daily-quota/consume?cap=${safeCap}`, {
+    method: "POST",
+  });
+  return res.ok;
+}
+
 async function callOpenRouter(
   model: string,
   apiKey: string,
   payload: InsightsPrivacyPayload,
-  fetchFn: typeof fetch
+  fetchFn: typeof fetch,
+  timeoutMs: number,
+  clientSignal?: AbortSignal
 ): Promise<
   | { ok: true; content: InsightsContent }
   | { ok: false; status: number; message: string; retryable: boolean }
 > {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OPENROUTER_TIMEOUT_MS);
+  if (timeoutMs <= 0) {
+    return {
+      ok: false,
+      status: 504,
+      message: "AI insights request timed out.",
+      retryable: false,
+    };
+  }
+
+  const { signal, cleanup } = combineAbortSignals(timeoutMs, clientSignal);
 
   try {
     const res = await fetchFn("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
-      signal: controller.signal,
+      signal,
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
@@ -209,6 +361,7 @@ async function callOpenRouter(
       body: JSON.stringify({
         model,
         temperature: 0.2,
+        max_tokens: OPENROUTER_MAX_TOKENS,
         messages: [
           { role: "system", content: buildSystemPrompt() },
           { role: "user", content: buildUserPrompt(payload) },
@@ -264,7 +417,7 @@ async function callOpenRouter(
       return {
         ok: false,
         status: 504,
-        message: "AI insights request timed out after 125 seconds.",
+        message: "AI insights request timed out or was cancelled.",
         retryable: false,
       };
     }
@@ -275,7 +428,7 @@ async function callOpenRouter(
       retryable: false,
     };
   } finally {
-    clearTimeout(timer);
+    cleanup();
   }
 }
 
@@ -320,15 +473,21 @@ export async function handleInsightsRequest(
     );
   }
 
-  const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
-  if (env.RATE_LIMITER) {
-    const rl = await env.RATE_LIMITER.limit({ key: clientIp });
-    if (!rl.success) {
-      return jsonResponse(
-        { error: "Too many requests from your IP address. Please wait a minute." },
-        429
-      );
-    }
+  if (!env.RATE_LIMITER || !env.DAILY_QUOTA) {
+    return jsonResponse(
+      { error: "Rate limiting or daily quota service is not configured." },
+      503
+    );
+  }
+
+  const rawIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const clientIpKey = normalizeClientIp(rawIp);
+  const rl = await env.RATE_LIMITER.limit({ key: clientIpKey });
+  if (!rl.success) {
+    return jsonResponse(
+      { error: "Too many requests from your network. Please wait a minute." },
+      429
+    );
   }
 
   if (!env.TURNSTILE_SECRET_KEY) {
@@ -341,7 +500,7 @@ export async function handleInsightsRequest(
   const turnstileOk = await verifyTurnstile(
     validated.data.turnstileToken,
     env.TURNSTILE_SECRET_KEY,
-    clientIp,
+    rawIp,
     fetchFn
   );
   if (!turnstileOk) {
@@ -358,22 +517,48 @@ export async function handleInsightsRequest(
     );
   }
 
+  const quotaOk1 = await consumeDailyQuota(env);
+  if (!quotaOk1) {
+    return jsonResponse(
+      {
+        error:
+          "The shared daily AI insights cap has been reached. Please use the rule-based summary or try again tomorrow.",
+      },
+      429
+    );
+  }
+
   const model =
     env.OPENROUTER_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free";
+  const deadline = Date.now() + OPENROUTER_SHARED_BUDGET_MS;
 
   let attempt = await callOpenRouter(
     model,
     env.OPENROUTER_API_KEY,
     validated.data.payload,
-    fetchFn
+    fetchFn,
+    deadline - Date.now(),
+    request.signal
   );
 
-  if (!attempt.ok && attempt.retryable) {
+  if (!attempt.ok && attempt.retryable && deadline - Date.now() > 1000) {
+    const quotaOk2 = await consumeDailyQuota(env);
+    if (!quotaOk2) {
+      return jsonResponse(
+        {
+          error:
+            "The shared daily AI insights cap was reached before retrying. Please use the rule-based summary.",
+        },
+        429
+      );
+    }
     attempt = await callOpenRouter(
       model,
       env.OPENROUTER_API_KEY,
       validated.data.payload,
-      fetchFn
+      fetchFn,
+      deadline - Date.now(),
+      request.signal
     );
   }
 

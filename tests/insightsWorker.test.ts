@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FRAMEWORK } from "../src/lib/framework";
 import {
   handleInsightsRequest,
+  normalizeClientIp,
   parseInsightsModelOutput,
   type Env,
 } from "../worker/index";
@@ -50,6 +51,18 @@ function makeValidModelJson() {
 function makeEnv(overrides?: Partial<Env>): Env {
   return {
     ASSETS: { fetch: async () => new Response("ok") },
+    RATE_LIMITER: { limit: async () => ({ success: true }) },
+    DAILY_QUOTA: {
+      idFromName: () => ({} as DurableObjectId),
+      get: () =>
+        ({
+          fetch: async () =>
+            new Response(JSON.stringify({ allowed: true, count: 1, cap: 40 }), {
+              status: 200,
+            }),
+        }) as unknown as DurableObjectStub,
+    } as unknown as DurableObjectNamespace,
+    DAILY_AI_CAP: "40",
     OPENROUTER_API_KEY: "test-secret-key",
     OPENROUTER_MODEL: "nvidia/nemotron-3-ultra-550b-a55b:free",
     TURNSTILE_SECRET_KEY: "test-turnstile-secret",
@@ -172,6 +185,57 @@ describe("insights worker", () => {
     const res = await handleInsightsRequest(
       req,
       makeEnv(),
+      mockFetch as unknown as typeof fetch
+    );
+    expect(res.status).toBe(429);
+  });
+
+  it("SEC-03: normalises IPv6 addresses to /64 prefix", () => {
+    expect(normalizeClientIp("2001:db8:85a3:1:2:3:4:5")).toBe("2001:0db8:85a3:0001::/64");
+    expect(normalizeClientIp("2001:db8::1")).toBe("2001:0db8:0000:0000::/64");
+    expect(normalizeClientIp("203.0.113.10")).toBe("203.0.113.10");
+  });
+
+  it("SEC-03: fails closed (503) when RATE_LIMITER or DAILY_QUOTA is missing", async () => {
+    const req1 = makeRequest({ turnstileToken: "tok", payload: makeValidPayload() });
+    const resNoRl = await handleInsightsRequest(
+      req1,
+      makeEnv({ RATE_LIMITER: undefined })
+    );
+    expect(resNoRl.status).toBe(503);
+
+    const req2 = makeRequest({ turnstileToken: "tok", payload: makeValidPayload() });
+    const resNoQuota = await handleInsightsRequest(
+      req2,
+      makeEnv({ DAILY_QUOTA: undefined })
+    );
+    expect(resNoQuota.status).toBe(503);
+  });
+
+  it("SEC-03: returns 429 when global daily quota is reached", async () => {
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("turnstile")) {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+    const env = makeEnv({
+      DAILY_QUOTA: {
+        idFromName: () => ({} as DurableObjectId),
+        get: () =>
+          ({
+            fetch: async () =>
+              new Response(JSON.stringify({ allowed: false, count: 40, cap: 40 }), {
+                status: 429,
+              }),
+          }) as unknown as DurableObjectStub,
+      } as unknown as DurableObjectNamespace,
+    });
+    const req = makeRequest({ turnstileToken: "tok", payload: makeValidPayload() });
+    const res = await handleInsightsRequest(
+      req,
+      env,
       mockFetch as unknown as typeof fetch
     );
     expect(res.status).toBe(429);

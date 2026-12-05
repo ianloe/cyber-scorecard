@@ -18,8 +18,23 @@
   },
   "vars": {
     "OPENROUTER_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGWpY3FdxBMMgKLv"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGWpY3FdxBMMgKLv",
+    "DAILY_AI_CAP": "40"
   },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DAILY_QUOTA",
+        "class_name": "DailyQuotaDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["DailyQuotaDO"]
+    }
+  ],
   "ratelimits": [
     {
       "name": "RATE_LIMITER",
