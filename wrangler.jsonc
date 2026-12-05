@@ -3,6 +3,14 @@
   "name": "cyber-scorecard",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "cyber-scorecard.ianloehome.net",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "not_found_handling": "single-page-application",
     "binding": "ASSETS",

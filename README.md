@@ -63,12 +63,15 @@ npm run build
 npx wrangler deploy
 ```
 
-## Restricting access with Cloudflare Access (invited users only)
+## Restricting access and verifying hostnames
 
-If this scorecard should only be accessible to invited assessors or internal staff:
+`wrangler.jsonc` sets `"workers_dev": false` and `"preview_urls": false`, and binds the Worker to the custom domain `cyber-scorecard.ianloehome.net`.
 
-1. Deploy the Worker to a custom domain or route under your Cloudflare zone (for example `scorecard.example.com`).
-2. In Cloudflare Zero Trust, go to **Access** > **Applications** > **Add an application** > **Self-hosted**.
-3. Set the application domain to `scorecard.example.com`.
-4. Add an **Allow** policy matching your invited users (for example **Emails** list, **Emails ending in** your corporate domain, or your identity provider group).
-5. Ensure the policy covers both `/` and `/api/*` so unauthenticated users cannot reach either the app or `POST /api/insights`.
+After deploying, verify every hostname while signed out:
+
+```sh
+curl -I https://cyber-scorecard.ianloehome.net/
+curl -I https://cyber-scorecard.<your-subdomain>.workers.dev/
+```
+
+The `workers.dev` and preview hostnames must not serve the app. If you later enable Cloudflare Access for invite-only use, also verify that signed-out requests to `https://cyber-scorecard.ianloehome.net/` and `https://cyber-scorecard.ianloehome.net/api/config` are redirected or refused with HTTP 401/403, and add server-side `Cf-Access-Jwt-Assertion` validation in `worker/index.ts`.
