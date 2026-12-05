@@ -706,7 +706,10 @@ export default {
     try {
       const url = new URL(request.url);
 
-      if (url.pathname === "/api/config" && request.method === "GET") {
+      if (url.pathname === "/api/config") {
+        if (request.method !== "GET") {
+          return jsonResponse({ error: "Method not allowed." }, 405);
+        }
         return jsonResponse({
           turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? "",
         });
@@ -714,6 +717,10 @@ export default {
 
       if (url.pathname === "/api/insights") {
         return await handleInsightsRequest(request, env);
+      }
+
+      if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+        return jsonResponse({ error: "Not found." }, 404);
       }
 
       const assetResponse = await env.ASSETS.fetch(request);

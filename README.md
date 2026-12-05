@@ -18,7 +18,7 @@ npm install
 cp .dev.vars.example .dev.vars
 ```
 
-Replace `OPENROUTER_API_KEY` in `.dev.vars` with your OpenRouter key if you want to test live AI insights locally. The default `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` in `.dev.vars.example` and `wrangler.jsonc` are Cloudflare's always-pass local test keys.
+Replace `OPENROUTER_API_KEY` in `.dev.vars` with your OpenRouter key if you want to test live AI insights locally. `.dev.vars.example` includes Cloudflare's always-pass local Turnstile test keys (`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`), overriding the production site key in `wrangler.jsonc` during local development.
 
 3. Start the local dev server (runs both Vite and the Cloudflare Worker):
 

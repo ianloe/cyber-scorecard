@@ -410,4 +410,21 @@ describe("insights worker", () => {
     );
     expect(res.status).toBe(400);
   });
+
+  it("SEC-11: returns JSON 404 for unknown /api/* paths and 405 for wrong methods", async () => {
+    const res404 = await workerDefault.fetch(
+      new Request("https://app.example.com/api/does-not-exist"),
+      makeEnv()
+    );
+    expect(res404.status).toBe(404);
+    expect(res404.headers.get("Content-Type")).toContain("application/json");
+    expect(res404.headers.get("X-Content-Type-Options")).toBe("nosniff");
+
+    const res405Config = await workerDefault.fetch(
+      new Request("https://app.example.com/api/config", { method: "POST" }),
+      makeEnv()
+    );
+    expect(res405Config.status).toBe(405);
+    expect(res405Config.headers.get("Content-Type")).toContain("application/json");
+  });
 });

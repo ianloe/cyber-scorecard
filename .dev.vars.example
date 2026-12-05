@@ -1,4 +1,5 @@
 # Copy to .dev.vars for local development. Never commit .dev.vars.
 OPENROUTER_API_KEY=sk-or-v1-replace-me
-# Cloudflare Turnstile test secret key (always passes in local dev)
+# Cloudflare Turnstile always-pass test keys for local dev
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
