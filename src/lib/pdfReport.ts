@@ -7,7 +7,7 @@ import {
   type AnswersMap,
   type AssessmentScoreResult,
 } from "./scoring";
-import type { AssessmentDetails } from "./storage";
+import { buildPdfFilename, isValidIsoDate, type AssessmentDetails } from "./storage";
 import type { SavedInsights } from "./insightsSchema";
 
 async function fetchLogoDataUrl(): Promise<string | null> {
@@ -174,14 +174,11 @@ export async function generateAssessmentPdf(params: {
 
   const ruleSummary = buildRuleBasedSummary(scores, answers);
   const orgLabel = details.organisation.trim() || "Unnamed organisation";
-  const slug = (details.organisation.trim() || "assessment")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  const dateStr =
-    details.assessmentDate.trim() || new Date().toISOString().slice(0, 10);
-  const filename = `completeness-report-${slug || "assessment"}-${dateStr}.pdf`;
+  const trimmedDate = details.assessmentDate.trim();
+  const dateStr = isValidIsoDate(trimmedDate)
+    ? trimmedDate
+    : new Date().toISOString().slice(0, 10);
+  const filename = buildPdfFilename(details.organisation, details.assessmentDate);
 
   const docDefinition: Record<string, unknown> = {
     pageSize: "A4",

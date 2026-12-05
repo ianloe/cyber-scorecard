@@ -97,13 +97,18 @@ export function App() {
     }
     setIsDirty(false);
     setLoadError(null);
+    const notices: string[] = [];
     if (result.versionMismatch) {
-      setVersionNotice(
+      notices.push(
         `Loaded file was saved for framework version ${result.fileVersion} (current is ${FRAMEWORK.frameworkVersion}). ${result.skippedItemIds.length} unknown item(s) were skipped and ${result.unansweredItemIds.length} item(s) are currently unanswered.`
       );
-    } else {
-      setVersionNotice(null);
     }
+    if (result.invalidDateReplaced) {
+      notices.push(
+        "The assessment date in the loaded file was invalid (expected YYYY-MM-DD) and was cleared."
+      );
+    }
+    setVersionNotice(notices.length > 0 ? notices.join(" ") : null);
     setScreen("results");
   }
 

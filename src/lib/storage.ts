@@ -37,6 +37,7 @@ export interface LoadAssessmentResult {
   ok: true;
   state: AssessmentState;
   versionMismatch: boolean;
+  invalidDateReplaced: boolean;
   fileVersion: string;
   skippedItemIds: string[];
   unansweredItemIds: string[];
@@ -127,16 +128,46 @@ export function buildExportPayload(state: AssessmentState): SavedAssessmentFile 
   };
 }
 
-export function buildDownloadFilename(organisation: string): string {
-  const slug = organisation
+export function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [yStr, mStr, dStr] = value.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+export function sanitizeFilenameSlug(raw: string, fallback: string): string {
+  const slug = raw
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 48);
-  const label = slug.length > 0 ? slug : "assessment";
+  return slug.length > 0 ? slug : fallback;
+}
+
+export function buildDownloadFilename(organisation: string): string {
+  const label = sanitizeFilenameSlug(organisation, "assessment");
   const date = new Date().toISOString().slice(0, 10);
   return `completeness-${label}-${date}.json`;
+}
+
+export function buildPdfFilename(
+  organisation: string,
+  assessmentDate: string
+): string {
+  const label = sanitizeFilenameSlug(organisation, "assessment");
+  const trimmedDate = assessmentDate.trim();
+  const safeDate = isValidIsoDate(trimmedDate)
+    ? trimmedDate
+    : new Date().toISOString().slice(0, 10);
+  return `completeness-report-${label}-${safeDate}.pdf`;
 }
 
 export function parseUntrustedAssessmentJson(
@@ -217,19 +248,31 @@ export function parseUntrustedAssessmentJson(
       }
     : null;
 
+  const rawDate = data.details.assessmentDate.trim();
+  let assessmentDate = "";
+  let invalidDateReplaced = false;
+  if (rawDate !== "") {
+    if (isValidIsoDate(rawDate)) {
+      assessmentDate = rawDate;
+    } else {
+      invalidDateReplaced = true;
+    }
+  }
+
   return {
     ok: true,
     state: {
       details: {
         organisation: data.details.organisation,
         assessor: data.details.assessor,
-        assessmentDate: data.details.assessmentDate,
+        assessmentDate,
       },
       critical,
       answers,
       insights,
     },
     versionMismatch: data.frameworkVersion !== FRAMEWORK.frameworkVersion,
+    invalidDateReplaced,
     fileVersion: data.frameworkVersion,
     skippedItemIds,
     unansweredItemIds,

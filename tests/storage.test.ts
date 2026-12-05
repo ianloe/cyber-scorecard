@@ -4,6 +4,7 @@ import {
   MAX_UPLOAD_BYTES,
   buildDownloadFilename,
   buildExportPayload,
+  buildPdfFilename,
   createEmptyState,
   parseUntrustedAssessmentJson,
 } from "../src/lib/storage";
@@ -148,5 +149,38 @@ describe("file validation and save/load", () => {
 
     const reExported = buildExportPayload(loaded.state);
     expect(reExported.insights?.provenance).toBe("imported");
+  });
+
+  it("SEC-09: replaces invalid assessmentDate with empty string on load and notifies user", () => {
+    const payload = {
+      schemaVersion: 1,
+      frameworkId: FRAMEWORK.frameworkId,
+      frameworkVersion: FRAMEWORK.frameworkVersion,
+      details: {
+        organisation: "Acme",
+        assessor: "Bob",
+        assessmentDate: "../../not-a-date",
+      },
+      answers: {},
+    };
+    const loaded = parseUntrustedAssessmentJson(JSON.stringify(payload));
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(loaded.state.details.assessmentDate).toBe("");
+    expect((loaded as unknown as { invalidDateReplaced?: boolean }).invalidDateReplaced).toBe(true);
+
+    const feb30 = {
+      ...payload,
+      details: { ...payload.details, assessmentDate: "2026-02-30" },
+    };
+    const loadedFeb30 = parseUntrustedAssessmentJson(JSON.stringify(feb30));
+    expect(loadedFeb30.ok).toBe(true);
+    if (!loadedFeb30.ok) return;
+    expect(loadedFeb30.state.details.assessmentDate).toBe("");
+
+    const pdfName = buildPdfFilename("../../Evil Org!", "../../not-a-date");
+    expect(pdfName).toMatch(/^completeness-report-evil-org-\d{4}-\d{2}-\d{2}\.pdf$/);
+    expect(pdfName).not.toContain("..");
+    expect(pdfName).not.toContain("/");
   });
 });
