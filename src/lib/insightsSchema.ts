@@ -42,6 +42,7 @@ export const SavedInsightsSchema = z.object({
   generatedAt: z.string().min(1).max(64),
   model: z.string().min(1).max(200),
   inputHash: z.string().min(1).max(64),
+  provenance: z.enum(["api", "imported"]).optional().default("imported"),
   content: InsightsContentSchema,
 });
 

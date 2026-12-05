@@ -254,6 +254,7 @@ export function InsightsPanel({
         generatedAt: data.generatedAt,
         model: data.model,
         inputHash: currentHash,
+        provenance: "api",
         content: data.content,
       });
     } catch (err) {
@@ -353,9 +354,18 @@ export function InsightsPanel({
 
       {insights && (
         <div className="spacer-top">
-          <div className="alert alert-ai" role="note">
-            <strong>AI-generated: review before use</strong> | Model:{" "}
-            <code>{insights.model}</code> | Generated:{" "}
+          <div
+            className={`alert ${
+              insights.provenance === "api" ? "alert-ai" : "alert-warn"
+            }`}
+            role="note"
+          >
+            <strong>
+              {insights.provenance === "api"
+                ? "AI-generated: review before use"
+                : "Imported from file: origin not verified"}
+            </strong>{" "}
+            | Model: <code>{insights.model}</code> | Generated:{" "}
             {new Date(insights.generatedAt).toLocaleString("en-GB")}
           </div>
 

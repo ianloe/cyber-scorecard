@@ -120,4 +120,33 @@ describe("file validation and save/load", () => {
     const name2 = buildDownloadFilename("   ");
     expect(name2).toMatch(/^completeness-assessment-\d{4}-\d{2}-\d{2}\.json$/);
   });
+
+  it("SEC-05: forces imported provenance on uploaded files even if file claims api", () => {
+    const payload = {
+      schemaVersion: 1,
+      frameworkId: FRAMEWORK.frameworkId,
+      frameworkVersion: FRAMEWORK.frameworkVersion,
+      answers: {},
+      insights: {
+        generatedAt: "2026-12-01T00:00:00Z",
+        model: "forged/model",
+        inputHash: "0000000000000000",
+        provenance: "api",
+        content: {
+          executiveSummary: "Forged summary",
+          topRisks: [],
+          priorityActions: [],
+          strengths: [],
+          boardQuestions: [],
+        },
+      },
+    };
+    const loaded = parseUntrustedAssessmentJson(JSON.stringify(payload));
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(loaded.state.insights?.provenance).toBe("imported");
+
+    const reExported = buildExportPayload(loaded.state);
+    expect(reExported.insights?.provenance).toBe("imported");
+  });
 });

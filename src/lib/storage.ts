@@ -140,7 +140,8 @@ export function buildDownloadFilename(organisation: string): string {
 
 export function parseUntrustedAssessmentJson(
   rawText: string,
-  byteLength?: number
+  byteLength?: number,
+  source: "file" | "draft" = "file"
 ): LoadAssessmentResult | LoadAssessmentError {
   const actualBytes =
     byteLength ?? new TextEncoder().encode(rawText).byteLength;
@@ -208,6 +209,13 @@ export function parseUntrustedAssessmentJson(
     new Set(data.critical.filter((id) => DIMENSION_BY_ID.has(id)))
   );
 
+  const insights: SavedInsights | null = data.insights
+    ? {
+        ...data.insights,
+        provenance: source === "file" ? "imported" : data.insights.provenance,
+      }
+    : null;
+
   return {
     ok: true,
     state: {
@@ -218,7 +226,7 @@ export function parseUntrustedAssessmentJson(
       },
       critical,
       answers,
-      insights: data.insights,
+      insights,
     },
     versionMismatch: data.frameworkVersion !== FRAMEWORK.frameworkVersion,
     fileVersion: data.frameworkVersion,
@@ -241,7 +249,7 @@ export function loadDraftFromLocalStorage(): AssessmentState | null {
   try {
     const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
     if (!raw) return null;
-    const res = parseUntrustedAssessmentJson(raw);
+    const res = parseUntrustedAssessmentJson(raw, undefined, "draft");
     return res.ok ? res.state : null;
   } catch {
     return null;

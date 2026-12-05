@@ -71,12 +71,17 @@ function buildInsightsSection(
       ? " (Out of date: assessment answers or critical flags changed since generation)"
       : "";
 
+  const originLabel =
+    insights.provenance === "api"
+      ? "AI-generated: review before use"
+      : "Imported from file: origin not verified";
+
   const content = insights.content;
   return [
     { text: "4. Insights", style: "h2", pageBreak: "before" },
     {
-      text: `AI-generated: review before use | Model: ${insights.model}${staleNote}`,
-      style: "aiBanner",
+      text: `${originLabel} | Model: ${insights.model}${staleNote}`,
+      style: insights.provenance === "api" ? "aiBanner" : "warnBanner",
       margin: [0, 0, 0, 10],
     },
     { text: "Executive summary", style: "h3" },
@@ -466,6 +471,11 @@ export async function generateAssessmentPdf(params: {
         fontSize: 9.5,
         bold: true,
         color: "#137333",
+      },
+      warnBanner: {
+        fontSize: 9.5,
+        bold: true,
+        color: "#92400e",
       },
       tableHeader: {
         bold: true,
