@@ -3,8 +3,10 @@ import { FRAMEWORK } from "../lib/framework";
 
 interface StartScreenProps {
   hasSavedDraft: boolean;
+  keepDraft: boolean;
   loadError: string | null;
   versionNotice: string | null;
+  onToggleKeepDraft: (enabled: boolean) => void;
   onNewAssessment: () => void;
   onContinueDraft: () => void;
   onFileSelected: (file: File) => void;
@@ -12,8 +14,10 @@ interface StartScreenProps {
 
 export function StartScreen({
   hasSavedDraft,
+  keepDraft,
   loadError,
   versionNotice,
+  onToggleKeepDraft,
   onNewAssessment,
   onContinueDraft,
   onFileSelected,
@@ -56,10 +60,31 @@ export function StartScreen({
         <div className="alert" role="note">
           <strong>Privacy notice:</strong> Your assessment answers,
           organisation name, assessor details, notes, and PDF export stay
-          entirely in your browser. Nothing is stored on a server or sent
-          externally unless you explicitly opt in to AI-generated insights on
-          the Results screen.
+          entirely in your browser. By default, a draft (including evidence
+          notes) is autosaved unencrypted to <code>localStorage</code> in this
+          browser and will remain on shared machines unless you clear it or
+          switch off draft saving below. Nothing is sent to a server unless you
+          explicitly opt in to AI-generated insights on the Results screen.
         </div>
+
+        <label
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            marginBottom: "0.75rem",
+            cursor: "pointer",
+            fontWeight: 600,
+            fontSize: "0.92rem",
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={keepDraft}
+            onChange={(e) => onToggleKeepDraft(e.target.checked)}
+          />
+          <span>Keep a draft in this browser (unencrypted localStorage)</span>
+        </label>
 
         {loadError && (
           <div className="alert alert-danger" role="alert">

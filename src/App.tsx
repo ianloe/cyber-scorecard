@@ -16,9 +16,11 @@ import {
   buildExportPayload,
   clearDraftFromLocalStorage,
   createEmptyState,
+  getDraftEnabled,
   loadDraftFromLocalStorage,
   parseUntrustedAssessmentJson,
   saveDraftToLocalStorage,
+  setDraftEnabled,
   type AssessmentDetails,
   type AssessmentState,
   type LoadAssessmentResult,
@@ -48,8 +50,9 @@ export function App() {
   );
   const [state, setState] = useState<AssessmentState>(() => createEmptyState());
   const [isDirty, setIsDirty] = useState(false);
+  const [keepDraft, setKeepDraft] = useState<boolean>(() => getDraftEnabled());
   const [hasSavedDraft, setHasSavedDraft] = useState(
-    () => loadDraftFromLocalStorage() !== null
+    () => getDraftEnabled() && loadDraftFromLocalStorage() !== null
   );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [versionNotice, setVersionNotice] = useState<string | null>(null);
@@ -67,12 +70,13 @@ export function App() {
 
   // Autosave draft to localStorage whenever state changes on active screens
   useEffect(() => {
+    if (!keepDraft) return;
     if (screen === "start" && !isDirty) return;
     if (hasAnyUserData(state)) {
       const saved = saveDraftToLocalStorage(state);
       if (saved) setHasSavedDraft(true);
     }
-  }, [state, screen, isDirty]);
+  }, [state, screen, isDirty, keepDraft]);
 
   // Warn before leaving with unsaved changes
   useEffect(() => {
@@ -87,8 +91,10 @@ export function App() {
 
   function applyLoadedResult(result: LoadAssessmentResult) {
     setState(result.state);
-    saveDraftToLocalStorage(result.state);
-    setHasSavedDraft(true);
+    if (keepDraft) {
+      const saved = saveDraftToLocalStorage(result.state);
+      setHasSavedDraft(saved);
+    }
     setIsDirty(false);
     setLoadError(null);
     if (result.versionMismatch) {
@@ -149,6 +155,17 @@ export function App() {
     setState(draft);
     setIsDirty(false);
     setScreen("assessment");
+  }
+
+  function handleToggleKeepDraft(enabled: boolean) {
+    setKeepDraft(enabled);
+    setDraftEnabled(enabled);
+    if (!enabled) {
+      setHasSavedDraft(false);
+    } else if (hasAnyUserData(state)) {
+      const saved = saveDraftToLocalStorage(state);
+      setHasSavedDraft(saved);
+    }
   }
 
   function handleClearMyData() {
@@ -329,8 +346,10 @@ export function App() {
         {screen === "start" && (
           <StartScreen
             hasSavedDraft={hasSavedDraft}
+            keepDraft={keepDraft}
             loadError={loadError}
             versionNotice={versionNotice}
+            onToggleKeepDraft={handleToggleKeepDraft}
             onNewAssessment={handleNewAssessment}
             onContinueDraft={handleContinueDraft}
             onFileSelected={handleFileSelected}

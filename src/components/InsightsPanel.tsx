@@ -130,7 +130,10 @@ export function InsightsPanel({
   }, [consentOpen]);
 
   useEffect(() => {
-    if (!consentOpen) return;
+    if (!consentOpen || !agreed) {
+      setTurnstileToken("");
+      return;
+    }
     let cancelled = false;
 
     async function initTurnstile() {
@@ -201,7 +204,7 @@ export function InsightsPanel({
         widgetIdRef.current = null;
       }
     };
-  }, [consentOpen, siteKey]);
+  }, [consentOpen, agreed, siteKey]);
 
   useEffect(() => {
     if (!isLoading) {

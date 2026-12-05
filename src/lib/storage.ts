@@ -7,6 +7,7 @@ export const MAX_UPLOAD_BYTES = 1024 * 1024; // 1 MB
 export const MAX_DETAIL_LEN = 200;
 export const MAX_NOTES_LEN = 4000;
 export const DRAFT_STORAGE_KEY = "cyber-scorecard:draft:v1";
+export const DRAFT_ENABLED_KEY = "cyber-scorecard:keep-draft";
 
 export interface AssessmentDetails {
   organisation: string;
@@ -262,5 +263,24 @@ export function clearDraftFromLocalStorage(): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+export function getDraftEnabled(): boolean {
+  try {
+    return localStorage.getItem(DRAFT_ENABLED_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function setDraftEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(DRAFT_ENABLED_KEY, enabled ? "true" : "false");
+    if (!enabled) {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
