@@ -1,3 +1,4 @@
+import "../src/lib/zodConfig";
 import { DIMENSION_BY_ID, ITEM_BY_ID } from "../src/lib/framework";
 import {
   InsightsRequestSchema,
@@ -34,6 +35,7 @@ const CSP_POLICY = [
   "font-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
+  "form-action 'self'",
   "frame-ancestors 'none'",
 ].join("; ");
 
@@ -41,8 +43,14 @@ export function applySecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("Content-Security-Policy", CSP_POLICY);
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Strict-Transport-Security", "max-age=31536000");
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  );
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
