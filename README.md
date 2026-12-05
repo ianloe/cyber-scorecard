@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/icons/icon-192.png" alt="Cybersecurity Completeness Assessment" width="128" />
+</p>
+
 # Cybersecurity Completeness Assessment
 
 A production web application for the **Completeness in Cybersecurity Defence: AI Revision** self-assessment (`framework.json`). Built with TypeScript, React, Vite, `pdfmake`, and **Cloudflare Workers with Static Assets**.
