@@ -41,11 +41,11 @@ describe("file validation and save/load", () => {
     });
   });
 
-  it("rejects files over 1 MB", () => {
+  it("rejects files over 2 MB", () => {
     const res = parseUntrustedAssessmentJson("{}", MAX_UPLOAD_BYTES + 1);
     expect(res.ok).toBe(false);
     if (!res.ok) {
-      expect(res.error).toContain("1 MB");
+      expect(res.error).toContain("2 MB");
     }
   });
 
@@ -182,5 +182,19 @@ describe("file validation and save/load", () => {
     expect(pdfName).toMatch(/^completeness-report-evil-org-\d{4}-\d{2}-\d{2}\.pdf$/);
     expect(pdfName).not.toContain("..");
     expect(pdfName).not.toContain("/");
+  });
+
+  it("REL-01: round-trips 95 items with 4,000 non-ASCII characters each without hitting upload limit", () => {
+    const state = createEmptyState();
+    const note = "中".repeat(4000);
+    for (const dim of FRAMEWORK.dimensions) {
+      for (const item of dim.items) {
+        state.answers[item.id] = { score: 3, notes: note };
+      }
+    }
+    const exported = buildExportPayload(state);
+    const json = JSON.stringify(exported);
+    const loaded = parseUntrustedAssessmentJson(json);
+    expect(loaded.ok).toBe(true);
   });
 });

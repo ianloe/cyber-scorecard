@@ -122,7 +122,7 @@ export function StartScreen({
       <div className="card">
         <h2>Load saved assessment</h2>
         <p className="muted">
-          Upload a previously exported JSON file (maximum 1 MB). All scores are
+          Upload a previously exported JSON file (maximum 2 MB). All scores are
           recalculated deterministically on load.
         </p>
 

@@ -56,9 +56,11 @@ export function App() {
   );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [versionNotice, setVersionNotice] = useState<string | null>(null);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [newAssessmentConfirmOpen, setNewAssessmentConfirmOpen] = useState(false);
   const [pendingLoad, setPendingLoad] = useState<LoadAssessmentResult | null>(
     null
   );
@@ -74,7 +76,14 @@ export function App() {
     if (screen === "start" && !isDirty) return;
     if (hasAnyUserData(state)) {
       const saved = saveDraftToLocalStorage(state);
-      if (saved) setHasSavedDraft(true);
+      if (saved) {
+        setHasSavedDraft(true);
+        setSaveWarning(null);
+      } else {
+        setSaveWarning(
+          "Could not autosave your draft to browser storage (storage full or blocked). Use Save JSON on the Results screen to keep a copy."
+        );
+      }
     }
   }, [state, screen, isDirty, keepDraft]);
 
@@ -117,7 +126,7 @@ export function App() {
     setVersionNotice(null);
 
     if (file.size > MAX_UPLOAD_BYTES) {
-      setLoadError("File exceeds the 1 MB maximum size limit.");
+      setLoadError("File exceeds the 2 MB maximum size limit.");
       return;
     }
 
@@ -139,14 +148,24 @@ export function App() {
     }
   }
 
-  function handleNewAssessment() {
+  function startFreshAssessment() {
     setLoadError(null);
     setVersionNotice(null);
+    setSaveWarning(null);
     setState(createEmptyState());
     setStepIndex(0);
     setHighlightedItemId(null);
     setIsDirty(false);
+    setNewAssessmentConfirmOpen(false);
     setScreen("details");
+  }
+
+  function handleNewAssessment() {
+    if (hasSavedDraft || (isDirty && hasAnyUserData(state))) {
+      setNewAssessmentConfirmOpen(true);
+      return;
+    }
+    startFreshAssessment();
   }
 
   function handleContinueDraft() {
@@ -229,17 +248,23 @@ export function App() {
   }
 
   function handleSaveJson() {
-    const payload = buildExportPayload(state);
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = buildDownloadFilename(state.details.organisation);
-    a.click();
-    URL.revokeObjectURL(url);
-    setIsDirty(false);
+    try {
+      const payload = buildExportPayload(state);
+      const serialized = JSON.stringify(payload, null, 2);
+      const blob = new Blob([serialized], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = buildDownloadFilename(state.details.organisation);
+      a.click();
+      URL.revokeObjectURL(url);
+      setSaveWarning(null);
+      setIsDirty(false);
+    } catch {
+      setSaveWarning("Could not export the assessment JSON file.");
+    }
   }
 
   async function handleDownloadPdf() {
@@ -342,6 +367,11 @@ export function App() {
       </header>
 
       <main className="main-content">
+        {saveWarning && (
+          <div className="alert alert-warn" role="alert">
+            <strong>Storage warning:</strong> {saveWarning}
+          </div>
+        )}
         {versionNotice && screen === "results" && (
           <div className="alert alert-warn" role="status">
             <strong>Version notice:</strong> {versionNotice}
@@ -446,6 +476,16 @@ export function App() {
           setPendingLoad(null);
         }}
         onCancel={() => setPendingLoad(null)}
+      />
+
+      <ConfirmDialog
+        open={newAssessmentConfirmOpen}
+        title="Start a new assessment?"
+        message="Starting a new assessment will overwrite your saved browser draft or unsaved changes."
+        confirmLabel="Start new assessment"
+        danger
+        onConfirm={startFreshAssessment}
+        onCancel={() => setNewAssessmentConfirmOpen(false)}
       />
     </div>
   );

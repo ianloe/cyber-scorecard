@@ -3,7 +3,7 @@ import { ALL_ITEM_IDS, DIMENSION_BY_ID, FRAMEWORK, ITEM_BY_ID } from "./framewor
 import { SavedInsightsSchema, type SavedInsights } from "./insightsSchema";
 import type { AnswersMap, ScoreValue } from "./scoring";
 
-export const MAX_UPLOAD_BYTES = 1024 * 1024; // 1 MB
+export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_DETAIL_LEN = 200;
 export const MAX_NOTES_LEN = 4000;
 export const DRAFT_STORAGE_KEY = "cyber-scorecard:draft:v1";
@@ -180,7 +180,7 @@ export function parseUntrustedAssessmentJson(
   if (actualBytes > MAX_UPLOAD_BYTES) {
     return {
       ok: false,
-      error: "File exceeds the 1 MB maximum size limit.",
+      error: "File exceeds the 2 MB maximum size limit.",
     };
   }
 
