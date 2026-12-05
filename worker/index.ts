@@ -511,6 +511,49 @@ async function callOpenRouter(
   }
 }
 
+async function readBodyWithLimit(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; text: string } | { ok: false }> {
+  const contentLengthHeader = request.headers.get("Content-Length");
+  if (contentLengthHeader && Number(contentLengthHeader) > maxBytes) {
+    return { ok: false };
+  }
+
+  if (!request.body) {
+    return { ok: true, text: "" };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          return { ok: false };
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder().decode(combined) };
+}
+
 export async function handleInsightsRequest(
   request: Request,
   env: Env,
@@ -524,15 +567,22 @@ export async function handleInsightsRequest(
     return jsonResponse({ error: "Cross-origin requests are not permitted." }, 403);
   }
 
-  const contentLengthHeader = request.headers.get("Content-Length");
-  if (contentLengthHeader && Number(contentLengthHeader) > MAX_BODY_BYTES) {
-    return jsonResponse({ error: "Request body exceeds 32 KB limit." }, 413);
+  const contentType = (request.headers.get("Content-Type") ?? "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (contentType !== "application/json") {
+    return jsonResponse(
+      { error: "Content-Type must be application/json." },
+      415
+    );
   }
 
-  const rawBody = await request.text();
-  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+  const bodyRead = await readBodyWithLimit(request, MAX_BODY_BYTES);
+  if (!bodyRead.ok) {
     return jsonResponse({ error: "Request body exceeds 32 KB limit." }, 413);
   }
+  const rawBody = bodyRead.text;
 
   let parsedBody: unknown;
   try {

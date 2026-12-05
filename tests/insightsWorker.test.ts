@@ -332,4 +332,45 @@ describe("insights worker", () => {
     const json = (await res.json()) as { error: string };
     expect(json.error).toBe("Internal server error.");
   });
+
+  it("SEC-06: requires Content-Type application/json (415 otherwise)", async () => {
+    const req = new Request("https://app.example.com/api/insights", {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain",
+        Origin: "https://app.example.com",
+      },
+      body: JSON.stringify({ turnstileToken: "tok", payload: makeValidPayload() }),
+    });
+    const res = await handleInsightsRequest(req, makeEnv());
+    expect(res.status).toBe(415);
+  });
+
+  it("SEC-06: cancels streaming body incrementally as soon as it exceeds 32 KB", async () => {
+    let chunksPulled = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(20 * 1024).fill(65));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const req = new Request("https://app.example.com/api/insights", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://app.example.com",
+      },
+      body: stream,
+      // @ts-expect-error duplex required by undici for ReadableStream body
+      duplex: "half",
+    });
+    const res = await handleInsightsRequest(req, makeEnv());
+    expect(res.status).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(chunksPulled).toBeLessThanOrEqual(2);
+  });
 });
