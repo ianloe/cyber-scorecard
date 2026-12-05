@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { FRAMEWORK } from "../src/lib/framework";
-import {
+import workerDefault, {
   handleInsightsRequest,
   normalizeClientIp,
   parseInsightsModelOutput,
@@ -66,6 +66,7 @@ function makeEnv(overrides?: Partial<Env>): Env {
     OPENROUTER_API_KEY: "test-secret-key",
     OPENROUTER_MODEL: "nvidia/nemotron-3-ultra-550b-a55b:free",
     TURNSTILE_SECRET_KEY: "test-turnstile-secret",
+    ALLOWED_HOSTNAMES: "app.example.com",
     ...overrides,
   };
 }
@@ -130,7 +131,14 @@ describe("insights worker", () => {
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("turnstile")) {
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
+        return new Response(
+          JSON.stringify({
+            success: true,
+            hostname: "app.example.com",
+            action: "ai-insights",
+          }),
+          { status: 200 }
+        );
       }
       openRouterCalls += 1;
       if (openRouterCalls === 1) {
@@ -173,7 +181,14 @@ describe("insights worker", () => {
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("turnstile")) {
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
+        return new Response(
+          JSON.stringify({
+            success: true,
+            hostname: "app.example.com",
+            action: "ai-insights",
+          }),
+          { status: 200 }
+        );
       }
       return new Response("rate limited", { status: 429 });
     });
@@ -216,7 +231,14 @@ describe("insights worker", () => {
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("turnstile")) {
-        return new Response(JSON.stringify({ success: true }), { status: 200 });
+        return new Response(
+          JSON.stringify({
+            success: true,
+            hostname: "app.example.com",
+            action: "ai-insights",
+          }),
+          { status: 200 }
+        );
       }
       return new Response("unexpected", { status: 500 });
     });
@@ -239,5 +261,75 @@ describe("insights worker", () => {
       mockFetch as unknown as typeof fetch
     );
     expect(res.status).toBe(429);
+  });
+
+  it("SEC-04: rejects Turnstile response with foreign hostname or wrong action", async () => {
+    const foreignHostFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          hostname: "foreign.example.net",
+          action: "ai-insights",
+        }),
+        { status: 200 }
+      )
+    );
+    const req1 = makeRequest({ turnstileToken: "tok", payload: makeValidPayload() });
+    const res1 = await handleInsightsRequest(
+      req1,
+      makeEnv(),
+      foreignHostFetch as unknown as typeof fetch
+    );
+    expect(res1.status).toBe(403);
+
+    const wrongActionFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          hostname: "app.example.com",
+          action: "login",
+        }),
+        { status: 200 }
+      )
+    );
+    const req2 = makeRequest({ turnstileToken: "tok", payload: makeValidPayload() });
+    const res2 = await handleInsightsRequest(
+      req2,
+      makeEnv(),
+      wrongActionFetch as unknown as typeof fetch
+    );
+    expect(res2.status).toBe(403);
+  });
+
+  it("SEC-04: catches Turnstile network/JSON errors and fails closed with security headers", async () => {
+    const errFetch = vi.fn(async () => {
+      throw new Error("network down");
+    });
+    const req = makeRequest({ turnstileToken: "tok", payload: makeValidPayload() });
+    const res = await handleInsightsRequest(
+      req,
+      makeEnv(),
+      errFetch as unknown as typeof fetch
+    );
+    expect(res.status).toBe(502);
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("SEC-04: top-level fetch handler catches unexpected errors with generic JSON 500 and security headers", async () => {
+    const badEnv = makeEnv({
+      ASSETS: {
+        fetch: async () => {
+          throw new Error("boom");
+        },
+      },
+    });
+    const res = await workerDefault.fetch(
+      new Request("https://app.example.com/"),
+      badEnv
+    );
+    expect(res.status).toBe(500);
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const json = (await res.json()) as { error: string };
+    expect(json.error).toBe("Internal server error.");
   });
 });

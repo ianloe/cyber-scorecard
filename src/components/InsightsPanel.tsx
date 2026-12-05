@@ -25,6 +25,7 @@ declare global {
         container: HTMLElement,
         options: {
           sitekey: string;
+          action?: string;
           callback: (token: string) => void;
           "expired-callback"?: () => void;
           "error-callback"?: () => void;
@@ -167,6 +168,7 @@ export function InsightsPanel({
           turnstileContainerRef.current,
           {
             sitekey: key,
+            action: "ai-insights",
             callback: (token) => {
               if (!cancelled) setTurnstileToken(token);
             },

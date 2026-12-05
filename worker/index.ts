@@ -40,6 +40,7 @@ export interface Env {
   RATE_LIMITER?: RateLimiterBinding;
   DAILY_QUOTA?: DurableObjectNamespaceLike;
   DAILY_AI_CAP?: string;
+  ALLOWED_HOSTNAMES?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_MODEL?: string;
   TURNSTILE_SECRET_KEY?: string;
@@ -47,6 +48,9 @@ export interface Env {
 }
 
 const MAX_BODY_BYTES = 32 * 1024;
+const TURNSTILE_TIMEOUT_MS = 10_000;
+const TURNSTILE_TEST_SECRET = "1x0000000000000000000000000000000AA";
+const EXPECTED_TURNSTILE_ACTION = "ai-insights";
 const OPENROUTER_SHARED_BUDGET_MS = 120_000;
 const OPENROUTER_MAX_TOKENS = 2200;
 
@@ -268,8 +272,10 @@ async function verifyTurnstile(
   token: string,
   secret: string,
   remoteIp: string,
+  requestHostname: string,
+  allowedHostnamesRaw: string | undefined,
   fetchFn: typeof fetch
-): Promise<boolean> {
+): Promise<{ ok: true } | { ok: false; status: number; message: string }> {
   const form = new URLSearchParams();
   form.set("secret", secret);
   form.set("response", token);
@@ -277,16 +283,89 @@ async function verifyTurnstile(
     form.set("remoteip", remoteIp);
   }
 
-  const res = await fetchFn(
-    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-    {
-      method: "POST",
-      body: form,
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TURNSTILE_TIMEOUT_MS);
+
+  let res: Response;
+  try {
+    res = await fetchFn(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        signal: controller.signal,
+        body: form,
+      }
+    );
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      message: "Turnstile verification service timed out or could not be reached.",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: 502,
+      message: "Turnstile verification service returned an error.",
+    };
+  }
+
+  let data: { success?: boolean; hostname?: string; action?: string };
+  try {
+    data = (await res.json()) as {
+      success?: boolean;
+      hostname?: string;
+      action?: string;
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 502,
+      message: "Turnstile verification returned invalid JSON.",
+    };
+  }
+
+  if (data.success !== true) {
+    return {
+      ok: false,
+      status: 403,
+      message: "Turnstile verification failed. Please retry the check.",
+    };
+  }
+
+  const isLocalTestKey =
+    secret === TURNSTILE_TEST_SECRET &&
+    (requestHostname === "localhost" || requestHostname === "127.0.0.1");
+
+  if (!isLocalTestKey) {
+    const allowedSet = new Set(
+      (allowedHostnamesRaw ?? "")
+        .split(",")
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const verifiedHostname = (data.hostname ?? "").trim().toLowerCase();
+    if (!verifiedHostname || !allowedSet.has(verifiedHostname)) {
+      return {
+        ok: false,
+        status: 403,
+        message: "Turnstile hostname mismatch.",
+      };
     }
-  );
-  if (!res.ok) return false;
-  const data = (await res.json()) as { success?: boolean };
-  return data.success === true;
+    if (data.action !== EXPECTED_TURNSTILE_ACTION) {
+      return {
+        ok: false,
+        status: 403,
+        message: "Turnstile action mismatch.",
+      };
+    }
+  }
+
+  return { ok: true };
 }
 
 function combineAbortSignals(
@@ -497,17 +576,16 @@ export async function handleInsightsRequest(
     );
   }
 
-  const turnstileOk = await verifyTurnstile(
+  const turnstileResult = await verifyTurnstile(
     validated.data.turnstileToken,
     env.TURNSTILE_SECRET_KEY,
     rawIp,
+    new URL(request.url).hostname.toLowerCase(),
+    env.ALLOWED_HOSTNAMES,
     fetchFn
   );
-  if (!turnstileOk) {
-    return jsonResponse(
-      { error: "Turnstile verification failed. Please retry the check." },
-      403
-    );
+  if (!turnstileResult.ok) {
+    return jsonResponse({ error: turnstileResult.message }, turnstileResult.status);
   }
 
   if (!env.OPENROUTER_API_KEY) {
@@ -575,19 +653,23 @@ export async function handleInsightsRequest(
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
+    try {
+      const url = new URL(request.url);
 
-    if (url.pathname === "/api/config" && request.method === "GET") {
-      return jsonResponse({
-        turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? "",
-      });
+      if (url.pathname === "/api/config" && request.method === "GET") {
+        return jsonResponse({
+          turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? "",
+        });
+      }
+
+      if (url.pathname === "/api/insights") {
+        return await handleInsightsRequest(request, env);
+      }
+
+      const assetResponse = await env.ASSETS.fetch(request);
+      return applySecurityHeaders(assetResponse);
+    } catch {
+      return jsonResponse({ error: "Internal server error." }, 500);
     }
-
-    if (url.pathname === "/api/insights") {
-      return handleInsightsRequest(request, env);
-    }
-
-    const assetResponse = await env.ASSETS.fetch(request);
-    return applySecurityHeaders(assetResponse);
   },
 };

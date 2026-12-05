@@ -19,6 +19,7 @@
   "vars": {
     "OPENROUTER_MODEL": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGWpY3FdxBMMgKLv",
+    "ALLOWED_HOSTNAMES": "cyber-scorecard.ianloehome.net",
     "DAILY_AI_CAP": "40"
   },
   "durable_objects": {
