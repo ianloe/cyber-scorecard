@@ -10,10 +10,10 @@ import workerDefault, {
 function makeValidPayload() {
   return {
     profile: "Basic" as const,
-    average: 2.77,
-    lowest: 2.0,
-    belowThreeCount: 5,
-    gateTriggered: true,
+    average: 2.5,
+    lowest: 2.5,
+    belowThreeCount: 13,
+    gateTriggered: false,
     dimensions: FRAMEWORK.dimensions.map((d) => ({
       dimensionId: d.id,
       baseline: d.id === "d13" ? null : 3,
@@ -372,5 +372,42 @@ describe("insights worker", () => {
     expect(res.status).toBe(413);
     expect(cancelled).toBe(true);
     expect(chunksPulled).toBeLessThanOrEqual(2);
+  });
+
+  it("SEC-07: rejects duplicate dimensionIds and duplicate weakItems", async () => {
+    const dupDims = makeValidPayload();
+    dupDims.dimensions = Array.from({ length: 13 }, () => ({
+      dimensionId: "d01",
+      baseline: 3,
+      aiReadiness: 2.5,
+      dimensionScore: 2.5,
+      isCritical: false,
+    }));
+    const res1 = await handleInsightsRequest(
+      makeRequest({ turnstileToken: "tok", payload: dupDims }),
+      makeEnv()
+    );
+    expect(res1.status).toBe(400);
+
+    const dupWeak = makeValidPayload();
+    dupWeak.weakItems = [
+      { itemId: "d01-core-01", score: 2 },
+      { itemId: "d01-core-01", score: 2 },
+    ];
+    const res2 = await handleInsightsRequest(
+      makeRequest({ turnstileToken: "tok", payload: dupWeak }),
+      makeEnv()
+    );
+    expect(res2.status).toBe(400);
+  });
+
+  it("SEC-07: rejects payloads whose summary figures or profile contradict dimension scores", async () => {
+    const badProfile = makeValidPayload();
+    badProfile.profile = "Comprehensive" as unknown as "Basic";
+    const res = await handleInsightsRequest(
+      makeRequest({ turnstileToken: "tok", payload: badProfile }),
+      makeEnv()
+    );
+    expect(res.status).toBe(400);
   });
 });
